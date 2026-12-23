@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+data/
+.DS_Store
+*.ps
+
+# 실행 로그
+*.log
+
+# 추가 CA 인증서(로컬 환경 전용)
+certs/*
+!certs/.gitkeep
+
+# 팀 작업 폴더(로컬 전용)
+team/
+
+# 컨센서스 검토 원본 응답·임시 스크립트(로컬 전용, 요청서만 커밋)
+개발산출물/매력도_검토/컨센서스/raw/
+개발산출물/매력도_검토/컨센서스/scripts/

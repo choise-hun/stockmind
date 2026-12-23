@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>대시보드 · StockMind</title>
+  <meta name="description" content="국내·미국 주요 지수·환율과 주요 종목 (일봉 기준)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>let t = null; try { t = localStorage.getItem("stockmind:theme"); } catch {} if (t !== "dark") document.documentElement.dataset.theme = "light";</script>   <!-- 테마(기본 라이트): 첫 그리기 전에 적용 (깜빡임 방지) -->
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/pages.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" defer></script>
+  <script type="module" src="/static/js/pages/home.js"></script>
+</head>
+<body>
+  <div class="app">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main class="main" id="main">
+      <div class="main__inner home">
+        <h1 class="sr-only">대시보드</h1>
+        <!-- 투자 성향 메뉴는 home.js가 상단 검색바 줄(.topbar)로 옮긴다 -->
+        <div class="page-head__actions" id="preset-menu"></div>
+
+        <section class="section" aria-labelledby="h-market">
+          <div class="section__head"><h2 id="h-market">주요 지수 · 환율 <span class="section__meta" id="as-of">일봉 기준</span></h2>
+            <div class="section__tools"><div id="spark-range"></div>
+              <button class="btn btn--sm" type="button" id="market-edit" aria-expanded="false" aria-controls="market-picker" disabled>표시 지표</button></div></div>
+          <div class="market-brief" aria-live="polite">
+            <p id="market-summary" hidden></p>
+            <p id="watch-summary" hidden></p>
+          </div>
+          <div id="market-picker-slot"></div>
+          <div id="market"></div>
+        </section>
+
+        <!-- 2열(1:1): 좌 [시장 심리 지수 | 섹터 히트맵] · 우 내 포트폴리오 요약. 좁은 화면에서는 한 열 -->
+        <div class="home-split">
+          <div class="home-side">
+            <section class="card home-widget" aria-labelledby="h-sentiment">
+              <div class="section__head"><h2 id="h-sentiment">시장 심리 지수 <span class="section__meta">StockMind 간이 계산</span></h2><div id="sentiment-tabs"></div></div>
+              <div class="home-widget__body" id="sentiment"></div>
+            </section>
+
+            <section class="card home-widget" aria-labelledby="h-sector">
+              <div class="section__head"><h2 id="h-sector">섹터 히트맵</h2><div id="sector-tabs"></div></div>
+              <div class="home-widget__body" id="sectors"></div>
+              <p class="home-widget__foot" id="sector-foot"></p>
+            </section>
+          </div>
+
+          <section class="card home-widget home-pf" aria-labelledby="h-pf">
+            <div class="section__head"><h2 id="h-pf">내 포트폴리오 <span class="section__meta">모의 계산</span></h2>
+              <div class="section__tools"><div id="pf-tabs"></div><a class="section__link" id="pf-more" href="/portfolio">포트폴리오 →</a></div></div>
+            <div class="home-widget__body home-pf__body" id="pf-summary"></div>
+          </section>
+        </div>
+
+        <!-- 내 관심종목: 전체 폭 -->
+        <section class="section card home-watch" aria-labelledby="h-watch">
+          <div class="section__head">
+            <div><h2 id="h-watch">내 관심종목 <span class="section__meta">일봉 기준</span></h2>
+              <p class="subtle home-watch__sub">★ 누른 종목의 최근 종가</p></div>
+            <div class="section__tools"><span class="subtle" id="watch-count"></span><div id="watch-view"></div><a class="section__link" href="/stocks">주식 리스트 →</a></div></div>
+          <div class="home-watch__body" id="watchlist"></div>
+          <a class="section__link home-watch__more" id="watch-more" href="/stocks" hidden></a>
+        </section>
+
+        <section class="section" aria-labelledby="h-top">
+          <div class="section__head"><h2 id="h-top">시장 주목 종목 TOP 5</h2>
+            <div class="section__tools"><a class="section__link" href="/stocks">주식 리스트 →</a></div></div>
+          <div class="top-grid" id="top-list"></div>
+          <p class="top-note">매력도는 공개 재무·시세로 계산한 규칙 기반 점수(투자 성향 기준)이며 투자 권유가 아닙니다.</p>
+        </section>
+
+        <p class="disclaimer">시세는 일봉 기준이며 장중 실시간이 아닙니다. 이 화면의 어떤 정보도 투자 권유가 아닙니다.<br>시장 심리 지수는 StockMind가 지수 가격·변동성 데이터로 계산한 간이 지표이며 CNN Fear &amp; Greed 지수와 다릅니다.</p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

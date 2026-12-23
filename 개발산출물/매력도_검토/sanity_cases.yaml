@@ -1,0 +1,645 @@
+# 매력도 모델 회귀 테스트 목록 v2 (2026-10-27, D-012)
+#
+# 한 번 찾은 반례를 "다시 나오면 안 되는 조건"으로 고정한 목록이다.
+# 모델을 고칠 때마다 전부 돌려서 결과를 라운드 보고서와 검토_장부.md에 남긴다.
+#
+# status
+#   required   : 반드시 통과해야 함. 실패하면 그 라운드는 종료 조건 불충족.
+#   target     : 통과하면 좋지만 지금 데이터로는 어려울 수 있음. 결과만 기록.
+#   known_fail : 알고 받아들인 실패. decision 에 결정 기록 번호를 적는다.
+#
+# 결과 집계 (D-030): 통과 / 감수한 실패(known_fail·결정 번호) / target 실패 / 미검증(데이터 없음·실행 불가) 네 칸,
+#   required 실패는 따로. 감수한 실패는 종료를 막지 않지만 '통과'에 합치지 않는다. 미검증은 종료 코드에 넣지 않고 따로 적는다.
+#   python -m app.ingest sanity --save --env deploy 가 배포 DB의 sanity_runs 표에 결과를 남긴다(배포 이미지에 이 파일이 들어 있다).
+#
+# 순위 정의 (D-012)
+#   *_rank       : 같은 시장(market)·같은 묶음(family) 안 프리셋 종합 순위. 1이 가장 높음.
+#   *_percentile : 같은 범위의 백분위(0~100, 높을수록 상위).
+#   *_factor     : 팩터 F 값(재표준화 후).
+#   not_scored   : 설계상 점수가 없음 — 표본 안에서 점수를 내지 않는 종목(금융·재무 없음 등)이거나
+#                  점수를 내지 않는 테마(지주회사·신탁·리츠)라 표본에서 빠진 종목(D-004·D-014·D-025·D-028).
+#   scored       : 점수가 있음.
+#   표본 밖       : 검사할 종목이 그 밖의 이유(테마 시가총액 상위 n 밖·거래정지)로 비교군에 없으면 식을 계산하지 않고
+#                  미검증으로 센다(D-043). 사유 칸에 '표본 밖(테마 상위 n 밖)'이 남는다. required 표본 밖 미검증이 3개를
+#                  넘으면 케이스를 다시 정한다 — 종목 교체 대신 표본 전체 규칙으로 옮긴다(D-044).
+# 종목코드는 DB 기준으로 한 번 확인할 것.
+#
+# 주의(순환성): independent: false 인 규칙만 통과했다고 개선됐다고 판단하지 말 것.
+
+cases:
+  # ── P1 성장성 기저효과 ──
+  - id: SIRI-growth
+    ticker: SIRI
+    market: US
+    check: growth_rank > 50
+    status: target          # D-044: 표본 밖으로 자주 밀려 기록만 — 같은 패턴은 R2-turnaround-growth가 표본 전체에서 검사
+    issue: P1
+    why: 매출 3년 연속 감소, EPS 변화의 대부분이 전년 손실 항
+    # 수정 4 PR B 뒤 게임·엔터·미디어 US 상위 10 밖(cap_rank 808)이면 표본 밖 — 통과가 아니라 미검증(D-043)
+
+  - id: RIVN-growth
+    ticker: RIVN
+    market: US
+    check: growth_percentile < 80
+    status: required
+    issue: P1, R1-3
+    why: 적자 지속인데 적자 축소만으로 성장 상위
+
+  - id: INTC-growth
+    ticker: INTC
+    market: US
+    check: growth_percentile < 80
+    status: required
+    issue: P1
+    why: 적자 지속
+
+  - id: LOTTE-HOLDINGS-growth
+    ticker: "004990"   # 롯데지주
+    market: KR
+    check: growth_percentile < 80 or not_scored
+    status: required
+    issue: P1
+    why: 적자 지속, 지주회사
+
+  - id: ASIANA-growth
+    ticker: "020560"   # 아시아나항공
+    market: KR
+    check: growth_percentile < 80
+    status: required
+    issue: P1
+    why: 적자 지속
+
+  # ── P2 일회성 순이익 ──
+  - id: SARAMIN-balanced
+    ticker: "143240"   # 사람인
+    market: KR
+    check: balanced_rank > 20 and value_rank > 20
+    status: required
+    issue: P2, P6
+    why: 순이익 = 영업이익 × 5.5, 매출 3년 연속 감소
+
+  - id: KCC-oneoff-cut
+    ticker: "002380"   # KCC
+    market: KR
+    check: 일회성 해(순이익 > 1.2 × 영업이익)의 저평가 이익 e == 0.78 × 영업이익
+    status: required
+    issue: P2, R1-8
+    why: 순이익 = 영업이익 × 3.6. 순위가 아니라 차단 장치를 검사한다(영업 기준으로는 실제로 쌈)
+
+  - id: MICHANG-oneoff-cut
+    ticker: "003650"   # 미창석유
+    market: KR
+    check: 일회성 해(순이익 > 1.2 × 영업이익)의 저평가 이익 e == 0.78 × 영업이익
+    status: required
+    issue: P2, R1-8
+    why: 순이익 = 영업이익 × 2.0. KCC와 같음
+
+  - id: KCC-MICHANG-badge
+    ticker: ["002380", "003650"]
+    market: KR
+    check: 일회성 배지 표시
+    status: required
+    issue: P11
+    why: 사용자가 순이익 기준 PER과 점수가 왜 다른지 알 수 있어야 함
+
+  - id: WDC-value
+    ticker: WDC
+    market: US
+    check: value_rank > 20
+    status: required
+    issue: P2, P5
+    why: 지분 매각 이익(순이익 × 2.1), 메모리 업황
+
+  # ── R1-1 연결 영업이익 ÷ 지배주주 시총 ──
+  - id: HANIL-HOLDINGS-value
+    ticker: "003300"   # 한일홀딩스
+    market: KR
+    check: value_rank > 10
+    status: required
+    issue: R1-1
+    why: 영업이익 ÷ 시총이면 가치 4위. 세후 보수 이익으로 16위
+
+  - id: HANIL-HOLDINGS-value-strict
+    ticker: "003300"
+    market: KR
+    check: value_rank > 20
+    status: required
+    issue: R1-1, U-1
+    why: V1(B/P만 중립화)로 이익 쪽 중립화가 빠져 해소. 라운드 2 측정 가치 41/298
+
+  # ── P3 홈 순위 묶음 혼합 ──
+  - id: HOME-family-mix
+    target: home_attractiveness
+    check: 한 목록 안에 family 가 섞이지 않음
+    status: required
+    issue: P3
+    why: 현대해상(금융 30개 중 1위)이 SK하이닉스(일반 309개 중 1위)보다 위에 표시됨
+
+  - id: SCREEN-no-phi-number
+    target: stock 화면
+    check: Φ 0~100 숫자 대신 "N개 중 M위 (상위 p%)"와 20% 구간 라벨 표시
+    status: required
+    issue: P3, P11
+    why: Φ 점수와 실제 백분위가 최대 17.6점 어긋남
+
+  - id: SCREEN-theme-position
+    target: stock 화면
+    check: 소속 테마의 같은 시장 내 위치(팩터별 구간) 표시
+    status: required
+    issue: U-1
+    why: 약한 테마의 1등을 사용자가 구분할 수 있어야 함(D-003)
+
+  - id: SCREEN-theme-position-momentum
+    target: stock 화면
+    check: 소속 테마 위치에 주가 흐름 포함 (THEME_FACTORS 에 momentum)
+    status: required
+    issue: R2-3, U-1
+    why: NVDA 12-1 +24%(시장 60백분위)가 테마 대비로만 '약함'으로 보임
+
+  # ── P4 비주식·연결·지주 ──
+  - id: GLD-IAU-not-scored
+    ticker: [GLD, IAU]
+    market: US
+    check: not_scored
+    status: required
+    issue: P4
+    why: 금 신탁. 금 평가이익이 순이익으로 잡힘
+
+  - id: DAOU-family
+    ticker: "023590"   # 다우기술
+    market: KR
+    check: not_scored
+    status: required
+    issue: P4
+    decision: D-025
+    why: D-025로 금융 연결 회사는 점수 없음(종전 family == financial). 키움증권 연결, 금융사업부 매출 98.6%
+
+  # ── D-025 지분법 지주·금융 연결 (수정 3 PR A) ──
+  - id: HOLDING-equity-method
+    ticker: "000240"   # 한국앤컴퍼니
+    market: KR
+    check: not_scored
+    status: required
+    issue: D-004
+    decision: D-025
+    why: 한국타이어 지분법 — 영업이익률 28.2%(테마 중앙값 6.6%), 부채/자산 0.09로 국내 가치 1위였음
+
+  - id: FIN-consolidated-nonfinancial
+    ticker: ["000880", "023590"]   # 한화, 다우기술
+    market: KR
+    check: not_scored
+    status: required
+    issue: D-004, U-2
+    decision: D-025
+    why: 금융 자회사 연결(한화생명 · 키움증권)로 일반 기업 지표가 왜곡됨
+
+  - id: SKSQUARE-not-scored
+    ticker: "402340"   # SK스퀘어
+    market: KR
+    check: not_scored
+    status: required
+    issue: P4
+    why: 지주회사, 영업이익률 623%(지분법)
+
+  # ── R1-6 데이터 누락으로 정상 대형주가 빠지면 안 됨 ──
+  - id: SEC-tags-scored-list
+    ticker: [XOM, CLX, EMN, EXP, GTX, OSK, AEIS]
+    market: US
+    check: scored
+    status: target          # D-044: 7종목 목록은 기록만 — required는 규칙 SEC-tags-scored(표본 전체)
+    issue: R1-6
+    why: XOM 재무 0건(CIK 변경), 나머지는 SEC 영업이익·순이익 태그 누락
+    # '재무가 수집됐고 표본 안이면 점수 있음'으로 읽는다. 표본 밖 종목(수정 4 뒤 OSK — 기계·로봇 US 상위 10 밖)은 미검증(D-043)
+
+  # ── R1-5 재무 이력 부족 ──
+  - id: DAEHAN-SHIPBUILDING-value
+    ticker: "439260"   # 대한조선
+    market: KR
+    check: value_rank > 20
+    status: required
+    issue: R1-5
+    why: 신규 상장, 축소 규칙 없이 국내 가치 2위
+
+  - id: CJ-LOGISTICS-history
+    ticker: "000120"   # CJ대한통운
+    market: KR
+    check: 재무 FY ≥ 3 (FY2024 포함)
+    status: required
+    issue: R1-5
+    why: FY2024 누락으로 축소 없이 국내 가치 1위. 재수집 대상 5종목 대표
+
+  # ── P5 업황 정점 ──
+  - id: MU-value
+    ticker: MU
+    market: US
+    check: value_rank > 10
+    status: required
+    issue: P5
+    why: 순이익 3년간 100배, 변동성 81%인데 "저평가·안정성 중심" 가치 1위
+
+  # ── P6 가치 함정 ──
+  - id: SIRI-value
+    ticker: SIRI
+    market: US
+    check: value_rank > 20 and balanced_rank > 20
+    status: target          # D-044: 표본 밖으로 자주 밀려 기록만 — 같은 패턴은 R3-value-trap이 표본 전체에서 검사
+    issue: P6, P8
+    why: 합병 장부가 B/P 1.25, 매출 감소 가치 함정
+    # 수정 4 PR B 뒤 게임·엔터·미디어 US 상위 10 밖(cap_rank 808)이면 표본 밖 — 통과가 아니라 미검증(D-043)
+
+  - id: KGSTEEL-value
+    ticker: "016380"   # KG스틸
+    market: KR
+    check: value_rank > 10
+    status: target
+    issue: P6
+    decision: D-009
+    why: 매출 2년 연속 감소 철강. 현금흐름 수집 전에는 어려움
+
+  # ── P8 부채·장부가 ──
+  - id: T-value
+    ticker: T
+    market: US
+    check: value_rank > 10
+    status: known_fail
+    decision: D-001
+    issue: P8
+    why: EV 분모가 없어서 부채 많은 통신주가 싸 보임
+
+  # ── U-1 테마 중립화 — 약한 테마 1등 ──
+  - id: DNAUTO-weak-theme-first
+    ticker: "007340"   # DN오토모티브
+    market: KR
+    check: value_rank > 5
+    status: target
+    issue: U-1, U-2
+    why: 2차전지 테마(적자·매출 감소) 안 1등이라 중립화로 지표가 부풀려짐. 수정 1 국내 가치 1위, V1 측정 7위
+
+  # ── U-2 테마 분류 — 연결 매출 최대 사업 (D-024, 수정 3 PR A) ──
+  # 라운드 3 확실 오분류 + 보류 33종목 중 판정한 종목. 근거는 backend/config/universe.yaml 주석.
+  # 변경안과 다른 점: 2025 사업보고서로 다시 보니 삼성물산(028260)은 상사 35.9% > 건설 34.7%라 유통·커머스,
+  #   SK오션플랜트(100090)는 특수선 59% > 해상풍력 34%라 조선이다(라운드 3은 2024 자료).
+  - id: THEME-main-business-KR
+    ticker: ["007340", "074600", "225570", "347700", "051910", "030530", "028260", "081660", "127710",
+             "000150", "020150", "058470", "102710", "100090", "025770", "036800", "462860", "037460",
+             "022100", "010780", "046890", "328130", "466100", "026960", "047050", "039200", "121600",
+             "281740", "011790", "010170", "018260", "181710", "457190", "300080", "420770", "083650"]
+    market: KR
+    check: 주 테마 == expected
+    expected: {"007340": 기계·로봇, "074600": 반도체 장비·소재, "225570": 게임·엔터·미디어, "347700": 항공우주·방산,
+               "051910": 2차전지, "030530": 반도체 장비·소재, "028260": 유통·커머스, "081660": 레저·의류·소비서비스,
+               "127710": 게임·엔터·미디어, "000150": 기계·로봇, "020150": 2차전지, "058470": 반도체 장비·소재,
+               "102710": 반도체 장비·소재, "100090": 조선, "025770": 소프트웨어·IT서비스,
+               "036800": 소프트웨어·IT서비스, "462860": 소프트웨어·IT서비스, "037460": 유통·커머스,
+               "022100": 소프트웨어·IT서비스, "010780": 유틸리티, "046890": 반도체, "328130": 의료기기·서비스,
+               "466100": 기계·로봇, "026960": 유통·커머스, "047050": 유통·커머스, "039200": 바이오,
+               "121600": 2차전지, "281740": 반도체 장비·소재, "011790": 석유화학, "010170": 하드웨어·통신장비,
+               "018260": 운송·물류, "181710": 소프트웨어·IT서비스, "457190": 정밀화학, "300080": 소프트웨어·IT서비스,
+               "420770": 반도체 장비·소재,
+               "083650": 전력 인프라}      # 수정 4 PR B — 라운드 4 보류(발전용 설비 제작 단일 부문, 2025 사업보고서)
+    status: required
+    issue: U-2, R3-1
+    decision: D-024
+    why: 법인 업종 코드(별도·과거 사업)가 연결 주력 사업과 다름. 라운드 3 순위 변화 중앙값 17계단(잡음 1)
+
+  - id: THEME-main-business-US
+    ticker: [IT, KMB, LTH, MTN, CHDN, HXL, OSK, FSS, CVS, SHW, MMM, WWD, HUBB, ABT, WOR, CALX, QCOM, ECL, FELE, LFUS,
+             SNDK, CRS, ATI, APO, CCL, RCL, IFF, SXT, MOD, APP, HON, NEU, V, MA, GPN, FIS, FISV, CPAY, PYPL]
+    market: US
+    check: 주 테마 == expected
+    expected: {IT: 소프트웨어·IT서비스, KMB: 화장품·생활용품, LTH: 레저·의류·소비서비스, MTN: 레저·의류·소비서비스,
+               CHDN: 레저·의류·소비서비스, HXL: 항공우주·방산, OSK: 기계·로봇, FSS: 기계·로봇, CVS: 의료기기·서비스,
+               SHW: 정밀화학, MMM: 기계·로봇, WWD: 항공우주·방산, HUBB: 전력 인프라, ABT: 의료기기·서비스,
+               WOR: 건자재, CALX: 하드웨어·통신장비, QCOM: 반도체, ECL: 정밀화학, FELE: 기계·로봇,
+               LFUS: 전자부품·디스플레이, SNDK: 반도체, CRS: 항공우주·방산, ATI: 항공우주·방산, APO: 보험,
+               CCL: 레저·의류·소비서비스, RCL: 레저·의류·소비서비스, IFF: 식음료·담배, SXT: 식음료·담배,
+               MOD: 기계·로봇, APP: 인터넷 플랫폼,
+               # 수정 4 PR B (D-036): HON 분할 뒤 사업, NEU 라운드 4 보류, 미국 결제사 7종목 결제·핀테크
+               HON: 기계·로봇, NEU: 정밀화학, V: 결제·핀테크, MA: 결제·핀테크, GPN: 결제·핀테크, FIS: 결제·핀테크,
+               FISV: 결제·핀테크, CPAY: 결제·핀테크, PYPL: 결제·핀테크}
+    status: required
+    issue: U-2, R3-1
+    decision: D-024
+    why: SIC가 분사(3M·Worthington) 뒤에도 그대로이거나 등록 업종이라 주력 사업과 다름
+
+  # 보류 33종목 중 D-024로 판정하지 못한 종목 — 업종 코드 그대로 두고 미검증으로 센다(09 11절)
+  - id: THEME-main-business-unjudged
+    ticker: ["048410", CTAS]
+    check: 사람이 판정 — 현대바이오(매출이 사업을 대표하지 못함) · CTAS(맞는 테마 없음). HON·FISV·CPAY·PYPL은 수정 4 PR B에서 판정(D-036)
+    status: target
+    issue: U-2
+    decision: D-024
+
+  # ── R1-9 / D-005 사업 결합 매출 (수정 3 PR A) ──
+  - id: SPEAR-business-combination-growth
+    ticker: "347700"   # 스피어
+    market: KR
+    check: growth_rank > 10
+    status: known_fail
+    decision: D-005
+    issue: R1-9
+    why: 매출 33억 → 956억(2년 28.8배, 사업 결합)으로 국내 성장·위험 1위. M1의 '매출 − 자산 성장' 후보로 다시 측정
+
+  # ── 데이터 정확성 (D-026·D-027, 수정 3 PR B) ──
+  - id: BOBCAT-currency
+    ticker: "241560"   # 두산밥캣
+    market: KR
+    check: 세후 보수 이익/시총이 KRX EPS ÷ 종가의 0.5~2배
+    status: required
+    issue: R3-2
+    decision: D-026
+    why: USD 공시가 원화로 저장돼 지표 0.000061(원화 환산 0.0864)
+
+  - id: NEG-EQUITY-bp
+    ticker: [BKNG, HCA, MCD, PM, YUM]
+    market: US
+    check: B/P 비어 있음, missing_metrics 사유에 '자본 음수'
+    status: required
+    issue: R3-3
+    decision: D-027
+    why: 자사주 매입 우량 기업의 B/P가 꼴찌권(BKNG 가치 173위)
+
+  # ── 금융 표시·성장 이름 (D-028·D-032, 수정 3 PR C) ──
+  - id: FIN-pb-roe-view
+    target: stock 화면 (금융)
+    check: 같은 하위 업종 안 P/B·ROE(3년 평균)·P/E와 산점도 위치 표시. 표본 ≥ 8이면 회귀선, 아니면 중앙값 기준
+    status: required
+    issue: U-8
+    decision: D-028
+
+  - id: INSURER-oci-roe
+    target: stock 화면 (보험)
+    check: 보험 종목은 총포괄이익(지배) 기준 ROE를 함께 표시
+    status: target          # D-033 수집 뒤 required
+    issue: R3-4
+    decision: D-028
+    why: 현대해상 2년 순이익 1.87조 vs 자본 변화 + 배당 −0.90조
+
+  - id: GROWTH-label
+    target: stock·홈 화면, 09
+    check: 팩터 이름 '과거 실적 성장', 성장 프리셋 설명에 '미래 성장 예측이 아닙니다'
+    status: required
+    issue: U-5
+    decision: D-032
+
+  # ── 반대 방향 (우량한데 점수가 낮은 종목) ──
+  - id: MSI-balanced
+    ticker: MSI
+    market: US
+    check: balanced_rank <= 100
+    status: target
+    issue: P7
+    why: 우량 조건 충족, 균형 하위. 원인은 주가 흐름
+
+  - id: ADP-balanced
+    ticker: ADP
+    market: US
+    check: balanced_rank <= 100
+    status: target
+    issue: P7
+    why: 우량 조건 충족. 고객 예탁금으로 부채/자산 0.90
+
+  - id: BUYBACK-vs-DISTRESSED
+    ticker: [MCK, PM]
+    market: US
+    check: stability_factor > 같은 시장 '자본잠식 + 영업적자' 종목들의 stability_factor 중앙값
+    status: required
+    issue: P7, R1-4
+    why: 자사주 매입 우량 기업과 부실기업이 같은 부채 Z −3
+
+# 개별 종목이 아니라 표본 전체에 거는 규칙
+rules:
+  - id: R1-oneoff-top10
+    check: 각 프리셋 top10 에 '순이익 > 영업이익 × 2' 이면서 저평가 이익이 잘리지 않은 종목 0개
+    status: required
+    independent: false
+    issue: P2
+
+  - id: R2-turnaround-growth
+    check: 성장 top20 중 '2년 전 영업적자' 이면서 '2년 매출 CAGR ≤ 같은 시장 중앙값' 인 종목 ≤ 2개
+    status: required
+    independent: true
+    issue: P1, R1-8
+    why: 매출이 실제로 크게 는 흑자 전환(SK하이닉스·SNDK)은 반례가 아님
+
+  - id: R3-value-trap
+    check: 가치 top20 중 매출 2년 연속 감소 종목 ≤ 2개
+    status: required
+    independent: true
+    issue: P6
+
+  - id: R4-cycle-value
+    check: 가치 top10 중 경기순환 테마(원자재 5개 + 메모리 반도체) 종목 ≤ 3개 — 메모리는 미국 MU·SNDK·WDC·STX, 국내 SK하이닉스, 시장별로 센다(D-017)
+    status: target
+    independent: true
+    issue: P5, R1-8
+    why: 이익 배수 기준은 실제 성장(NVDA·EXEL)도 걸어서 테마 기준으로 바꿈
+
+  - id: R5-fiscal-gap-badge
+    check: 결산일 차이 > 6개월 종목은 100% 경고 배지 표시
+    status: required
+    independent: true
+    issue: P9, P11
+
+  - id: R6-score-honesty
+    check: 화면의 백분위 구간 라벨이 실제 백분위와 일치(구간 경계 오차 0)
+    status: required
+    independent: true
+    issue: P11
+    why: D-003으로 Φ 숫자를 빼므로 라벨 정확도를 검사
+
+  - id: R7-badge-inflation
+    check: 경고 배지(원자재 제외)가 붙는 종목 비율 ≤ 30%
+    status: target
+    independent: true
+    issue: P11
+
+  - id: R8-top10-stability
+    check: 가중치 하나 ±0.1 변경 시 각 프리셋 top10 교집합 ≥ 7개
+    status: target
+    independent: true
+    issue: P10
+    why: D-003으로 해법을 표시로 옮겼으므로 측정만
+
+  - id: R9-no-score-loss
+    check: 모델 변경 전 점수가 있던 종목 중 재무가 있는데 칸이 비어 점수를 잃은 종목 0개 (재무가 아예 없는 종목은 따로 표시)
+    status: required
+    independent: true
+    issue: R1-6
+    decision: D-014
+    why: 재무 원천이 없는 해외 상장 종목은 "재무 정보가 없어 표기할 수 없습니다"로 막는 것이 설계(D-014)
+
+  - id: R10-independent-benchmark
+    check: 11번 5절 독립 기준 이상 종목 수 ≤ 16, 우량 거짓 음성 ≤ 27
+    status: required
+    independent: true
+    issue: D-002, R2-2
+    why: k 3~8 측정 잡음(이상 12~16, 거짓 음성 25~27) 반영 — D-021
+
+  - id: TRAP-penalty-only
+    check: 가치 함정 신호의 최종 값(z_adj) ≤ 0 인 종목 100%
+    status: required
+    independent: false
+    issue: U-1, D-018
+    why: 중립화하지 않아 문자 그대로 감점만. 수정 1 모델은 559종목 중 313종목이 양수
+
+  - id: WEAK-theme-first
+    check: 프리셋 top20(시장 2 × 프리셋 4) 중 '중립화 전 테마 평균 종합 하위 30% 테마의 1등' 수 — 기록만
+    status: target
+    independent: false
+    issue: U-1, D-022
+    why: 정답 값이 없어 추세만 본다. 수정 1 모델 24, V1 측정 20
+
+  - id: THEME-position-raw
+    check: 화면 테마 위치 순위 = 중립화 전 값으로 만든 테마 평균 팩터 순위 (차이 0)
+    status: required
+    independent: false
+    issue: R2-3, D-020
+    why: 미국 바이오 성장성 화면 26위 vs 중립화 전 17위
+
+  - id: CLIP-order
+    check: 지표마다 같은 시장·묶음 원값 상위 7% 안에서 최종 z 순서와 원값 순서 Spearman ≥ 0.5
+    status: required
+    independent: false
+    issue: R2-1, D-019
+    why: 수정 1 모델 −0.47~0.31 (SNDK +1,093%가 묶음 16위). 회귀 방지용 — RN이 낫다는 근거로 세지 않는다
+
+  - id: CURRENCY-krw
+    check: 국내 표본에서 KRX EPS·BPS ÷ DB 재무 기준(순이익·지배 자본 ÷ 상장주식수)이 50배를 넘는 종목 0개
+    status: required
+    independent: true
+    issue: R3-2
+    decision: D-026
+
+  - id: NEG-EQUITY-no-bp
+    check: 최신 FY 지배 자본 ≤ 0 인 종목 중 B/P 값이 있는 종목 0개 (테마 평균에도 들어가지 않음)
+    status: required
+    independent: false
+    issue: R3-3
+    decision: D-027
+
+  - id: ONEOFF-badge-recurring
+    check: 일회성 배지 문구에 '일회성 이익으로 보고' 같은 단정 표현 없음, 이름 '순이익 > 영업이익'
+    status: required
+    independent: false
+    issue: R3-5
+    decision: D-029
+
+  - id: PREF-share-basis
+    check: KRX BPS 주식수가 보통주보다 3% 넘게 많은 종목에서 세후 보수 이익/시총 = e × 보통주 수 / BPS 주식수 / 보통주 시총
+    status: required        # 라운드 3 제안은 target — D-029로 채택해 required
+    independent: false
+    issue: R3-6
+    decision: D-029
+
+  # 라운드 3 제안 HYUNDAI-MARINE-clean-surplus·INSURER-clean-surplus는 넣지 않는다 — D-028로 금융 순위가 없어져 검사 대상이 사라짐
+  - id: FIN-no-composite
+    check: 금융 묶음 종목은 종합 점수·프리셋 순위·5단계 라벨이 화면·API에 없음(score_null_code = financial_profile), 홈 금융 탭에 순위 목록 없음
+    status: required
+    independent: false
+    issue: U-8, R3-4
+    decision: D-028
+
+  - id: DEPLOY-sanity-ran
+    check: 배포 DB 점수 재계산 뒤 sanity Job 이 같은 as_of 로 실행되어 결과가 남음
+    status: required
+    independent: true
+    issue: U-6
+    decision: D-030
+    why: 개발 DB에서는 확인할 수 없어 미검증 — 배포 Job(--save --env deploy) 실행에서 통과
+
+  - id: TOP20-theme-reviewed
+    check: 프리셋 top20(시장 2 × 프리셋 4) 중 업종 코드로만 분류되고 직접 지정·판정 목록에 없는 종목 수 — 기록만
+    status: target
+    independent: false
+    issue: U-2
+    decision: D-024
+    why: 새로 상위에 오른 종목의 분류를 라운드마다 사람이 확인하게 함
+
+  # ── 라운드 4 — 데이터 (수정 4 PR A 수집, D-039·D-042) ──
+  - id: DATA-dart-fy-path
+    ticker: ["462870", "439260", "139480"]      # 시프트업·대한조선·이마트 — 라운드 4에서 DB마다 FY 수가 갈린 종목
+    market: KR
+    check: 국내 비교 표본 FY 행이 모두 API 한 경로(notes path=DART_API)이고, 최근 5년 창 안에서 빠진 해는 '직전 연도 없음'(보고서·전기값 모두 없음) 사유가 있을 때만
+    status: required        # 라운드 4 제안은 target — D-042가 PR A에서 required로
+    independent: true
+    issue: R4-1
+    decision: D-039
+    why: 같은 날 개발(API, 전기값 채움)·배포(벌크, 당기만) DB의 FY 수가 15종목에서 달라 대한조선 가치 14 ↔ 42, 시프트업 위험 5 ↔ 87
+
+  - id: DATA-sec-op-path
+    check: 미국 비교 표본 FY 행이 모두 현재 코드 경로(notes path=SEC_API, 보완 행은 YFINANCE)로 쓴 값 — 경로 기록이 없는 옛 행 0개
+    status: required        # 라운드 4 제안은 target — D-042가 PR A에서 required로
+    independent: true
+    issue: R4-2
+    decision: D-039
+    why: 배포 DB 27/288종목이 이전 경로 값(JNJ 2025 255.96억 vs 335.52억, NEM 2023 +7.08억 vs −20.31억 달러). 실행기는 외부를 부르지 않으므로 '다시 받은 값과 5% 안'을 '현재 코드가 쓴 행'으로 확인한다
+
+  - id: SEC-tags-scored
+    check: 표본 안 미국 종목 중 재무(FY 행)가 있는데 최신 FY 영업이익·순이익이 모두 비어 점수를 잃은 종목 0개
+    status: required
+    independent: true
+    issue: R1-6
+    decision: D-044
+    why: 7종목 목록(SEC-tags-scored-list)은 비교군이 다시 뽑힐 때마다 표본 밖으로 밀려 미검증이 된다 — 태그 누락을 표본 전체에서 센다
+
+  - id: LP-equity-not-zero
+    check: 비교 표본 FY 자본이 정확히 0이면서 자산 − 부채가 0이 아닌 종목 0개
+    status: required        # 라운드 4 제안은 target — D-042가 PR A에서 required로
+    independent: true
+    issue: R4-9
+    decision: D-039
+    why: EPD 자본 0.00(자산 − 부채 306억 달러) → '자본 음수(자사주 매입 등)' 사유
+
+  # ── 라운드 4 — 데이터 (수정 4 PR B 표본·시총·분류, D-039·D-036·D-042) ──
+  - id: ADR-mcap-sane
+    check: 미국 cap_rank 상위 300 안 종목(재무가 있는 종목)은 순위에 쓴 시가총액 ÷ 총자산 ≤ 200 (최신 FY 매출 1억 달러 미만은 기록만)
+    status: required
+    independent: true
+    issue: R4-3
+    decision: D-039
+    why: AKTX(매출 0) 시총 1.19조 달러로 cap_rank 16 → 미국 제약 비교군. 동료 7종목 5~36계단 위로
+    # 라운드 4 제안의 '매출 ≥ 1억 달러'는 매출 없는 바이오(RVMD — yfinance 시총 399억·총자산의 17배, cap_rank 294)를 잡아 기록만으로(수정 4 측정)
+
+  - id: MULTICLASS-ranked
+    ticker: [V, MA, BRK-B, CMCSA, NKE, UPS, ACN]
+    market: US
+    check: 모두 cap_rank 있음
+    status: required        # 라운드 4 제안은 target — D-042가 PR B에서 required로
+    issue: R4-4
+    decision: D-039
+    why: SEC frames 발행주식수가 비어 시총 순위·업종 분류·비교군에서 빠짐. 배포 V 상세 NO_PRICE. D-036 결제 테마의 전제
+
+  - id: HALTED-not-scored
+    check: 마지막 일봉이 같은 국가 표본의 최근 21번째 거래일보다 앞선(20거래일 넘게 거래 없는) 종목은 점수 없음·비교군 아님
+    status: required        # 라운드 4 제안은 target — D-042가 PR B에서 required로
+    independent: true
+    issue: R4-7
+    decision: D-039
+    why: 버킷스튜디오(066410) 마지막 일봉 2025-03-06인데 통신 비교군·균형 25.59
+
+  - id: SPINOFF-basis
+    ticker: HON
+    market: US
+    check: 분할 목록(config corporate_actions) 중 표본 안이고 최신 FY 결산일 뒤 분할한 종목은 저평가 지표 없음 + 사유(score_null_code corporate_action). 표본 안 대상이 0개면 '대상 없음'(미검증이지만 표본 밖 경고에 넣지 않음 — 로직은 pytest)
+    status: required        # 라운드 4 제안은 target — D-042가 PR B에서 required로, D-044가 표본 전체 규칙으로
+    issue: R4-8
+    decision: D-039, D-044
+    why: 분할 전 FY2025 이익 ÷ 분할 뒤 시총 — 분할 전 시총 기준이면 가치 45 → 106. HON 분할 완료 2026-06-29(8-K Item 2.01)
+
+  # ── 라운드 4 — 데이터 (수정 4 PR C 계산 규칙, D-039·D-040·D-041·D-042) ──
+  - id: PRICE-same-date
+    check: 같은 점수 계산일, 국가별 일반 묶음 점수 종목(거래정지 제외 — 점수 없음)이 쓴 최신 일봉 날짜(data_quality.price_date)가 하나
+    status: required
+    independent: true
+    issue: R4-5
+    decision: D-039
+    why: 배포 2026-10-28 점수 — 국내 노출 16종목 10-27, 비교군 280종목 10-26. 매시 갱신 Job이 4시간마다 점수를 다시 계산했다
+
+  - id: R10-I1-consistent
+    check: (기록만) R10 이상 중 I1이 이름 규칙으로만 잡혔을 칸 수(옛 정의)와 I3에서 3년 창 가장 오래된 해만 적자인 칸 수
+    status: target
+    independent: false
+    issue: R4-6
+    decision: D-041
+    why: 배포 19칸 중 이름 I1 3·오래된 해 I3 6, 개발 23칸 중 2·9. I1은 D-025 판정 목록으로 바꿨고(D-041), I3 처리는 S1·S2에서 정한다
